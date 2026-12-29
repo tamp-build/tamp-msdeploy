@@ -6,6 +6,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-28 - values with a space reach msdeploy
+
+### Fixed
+
+- **A value with a space made msdeploy reject the command** ([#17](https://github.com/tamp-build/tamp-msdeploy/issues/17)). `MsDeployProvider.IisApp("Default Web Site/MyApp")` or a path under `C:\Program Files` failed with `Error: Unrecognized argument '"-dest:iisApp=Default Web Site/MyApp"'. All arguments must begin with "-".` msdeploy reads its raw command line and wants the quotes around the value, but .NET put them around the whole argument. Such a value is now sent as `-dest:iisApp='Default Web Site/MyApp'`. This covers the provider value, `computerName`, `userName`, extra settings and skip rules, in `Sync` and `Dump`.
+
+  In `CommandPlan.Arguments` an argument with a space is now several elements, cut at the spaces, because that is the only form that reaches msdeploy intact. If you have a test that compares the arguments of such a plan, join them with a space first. A plan without a space is unchanged, apart from the next point.
+
+- **A password with a comma was cut at the comma**, because msdeploy separates settings with commas. It is now quoted.
+
+### Changed
+
+- **A value msdeploy cannot be given now fails when the command is built**, with a message that names the setting: a value with a `"`, an unpaired `'`, a tab or line break, or two spaces in a row; a password with a space; an extra setting with both a space and an unquoted comma; and whitespace or a quote in a provider kind, a setting name or a link name. msdeploy rejected or misread all of these before. An unpaired `'` was the quiet one: it made msdeploy read the arguments after it as part of the same value.
+
+After upgrading, remove any workaround for spaces, such as short `PROGRA~1` paths. Values you already put in single quotes keep working.
+
 ## [0.2.0] - 2026-11-20 - .NET 11 in, .NET 8 and .NET 9 out
 
 ### Changed

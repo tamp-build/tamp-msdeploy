@@ -7,9 +7,11 @@ namespace Tamp.MsDeploy;
 /// <c>-verbose</c>, <c>-retryAttempts</c>, <c>-retryInterval</c>, <c>-disableLink:</c>).
 /// </summary>
 /// <remarks>
-/// msdeploy uses leading-dash <c>-flag:value</c> arguments where each flag is a single
-/// process arg. Source/dest tokens bundle provider + path + connection params as a
-/// comma-separated payload — see <see cref="MsDeployProvider"/>.
+/// msdeploy uses leading-dash <c>-flag:value</c> arguments. Source/dest tokens bundle provider +
+/// path + connection params as a comma-separated payload — see <see cref="MsDeployProvider"/>.
+/// An argument with a quoted space spans several <see cref="CommandPlan.Arguments"/> elements
+/// (<c>-dest:iisApp='Default</c>, <c>Web</c>, <c>Site'</c>), because that is the only form that
+/// reaches msdeploy as <c>-dest:iisApp='Default Web Site'</c>.
 /// </remarks>
 public abstract class MsDeploySettingsBase
 {
@@ -59,8 +61,8 @@ public abstract class MsDeploySettingsBase
         var args = new List<string>();
         args.AddRange(BuildVerbArguments());
 
-        foreach (var link in DisableLinks) args.Add($"-disableLink:{link}");
-        foreach (var link in EnableLinks) args.Add($"-enableLink:{link}");
+        foreach (var link in DisableLinks) args.Add($"-disableLink:{MsDeployCommandLine.Name("DisableLinks entry", link)}");
+        foreach (var link in EnableLinks) args.Add($"-enableLink:{MsDeployCommandLine.Name("EnableLinks entry", link)}");
         if (AllowUntrusted) args.Add("-allowUntrusted");
         if (Verbose) args.Add("-verbose");
         if (WhatIf) args.Add("-whatif");
@@ -70,7 +72,7 @@ public abstract class MsDeploySettingsBase
         return new CommandPlan
         {
             Executable = tool.Executable.Value,
-            Arguments = args,
+            Arguments = args.SelectMany(MsDeployCommandLine.ToElements).ToList(),
             Environment = new Dictionary<string, string>(EnvironmentVariables),
             WorkingDirectory = WorkingDirectory ?? tool.WorkingDirectory,
             Secrets = CollectSecrets().ToList(),
@@ -124,8 +126,8 @@ public sealed class SyncSettings : MsDeploySettingsBase
     protected override IEnumerable<string> BuildVerbArguments()
     {
         yield return "-verb:sync";
-        yield return $"-source:{Source!.Render(Source.Password?.Reveal())}";
-        yield return $"-dest:{Destination!.Render(Destination.Password?.Reveal())}";
+        yield return $"-source:{Source!.Render(Source.Password?.Reveal(), "Source")}";
+        yield return $"-dest:{Destination!.Render(Destination.Password?.Reveal(), "Destination")}";
         foreach (var rule in SkipRules) yield return $"-skip:{rule.Render()}";
         if (UseChecksum) yield return "-useCheckSum";
     }
@@ -156,7 +158,7 @@ public sealed class DumpSettings : MsDeploySettingsBase
     protected override IEnumerable<string> BuildVerbArguments()
     {
         yield return "-verb:dump";
-        yield return $"-source:{Source!.Render(Source.Password?.Reveal())}";
+        yield return $"-source:{Source!.Render(Source.Password?.Reveal(), "Source")}";
     }
 
     protected override IEnumerable<Secret> CollectSecrets()

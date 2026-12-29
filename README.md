@@ -98,6 +98,24 @@ MsDeployProvider.IisApp("MySite")
 
 Passwords are always `Secret` — they're embedded in the rendered token (msdeploy requires inline credentials) but tracked separately on `CommandPlan.Secrets` so the runner can redact them from logs and plan output.
 
+### Spaces and quotes in values
+
+Give every value as it is, without quotes. A value with a space (`Default Web Site/MyApp`, `C:\Program Files\...`) is put in single quotes, which is how msdeploy reads it:
+
+```csharp
+MsDeployProvider.IisApp("Default Web Site/MyApp")   // -dest:iisApp='Default Web Site/MyApp'
+```
+
+In `CommandPlan.Arguments` such an argument is spread over several elements, cut at the spaces. msdeploy reads its raw command line, and .NET would put an element that contains a space in double quotes as a whole, which msdeploy rejects.
+
+Some values cannot be passed to msdeploy this way. They throw `InvalidOperationException` when the command is built, with a message that names the setting:
+
+- a value with a double quote, an unpaired single quote, a tab or line break, or two spaces in a row;
+- a password with a space;
+- an extra setting with both a space and a comma, unless you put the value in single quotes: msdeploy separates settings with commas.
+
+A comma in a password is handled. In any other value msdeploy reads a comma as the start of the next setting, so put single quotes around the value yourself if the comma belongs to it (values with a space are quoted already): `MsDeployProvider.ContentPath(@"'C:\a,b'")`.
+
 ## Skip rules — typed
 
 ```csharp
