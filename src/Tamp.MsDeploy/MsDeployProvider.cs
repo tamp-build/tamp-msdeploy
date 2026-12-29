@@ -23,6 +23,12 @@ public enum MsDeployAuthType
 /// handful adopters reach for in CI pipelines: <c>contentPath</c>, <c>iisApp</c>,
 /// <c>package</c>, <c>archiveDir</c>. Other providers can be modeled via
 /// <see cref="Custom"/> until / unless they earn a static factory.
+/// <para>
+/// Give values as they are, without quotes: a value with a space is put in single quotes, which is how msdeploy
+/// reads it. A value msdeploy cannot be given (one with a <c>"</c>, an unpaired <c>'</c>, a tab or line break, or
+/// two spaces in a row, and a password with a space) throws <see cref="InvalidOperationException"/> when the
+/// command is built.
+/// </para>
 /// </remarks>
 public sealed record MsDeployProvider
 {
@@ -44,7 +50,7 @@ public sealed record MsDeployProvider
     /// <summary>Auth mode (<c>authType=</c>). Defaults to <see cref="MsDeployAuthType.Default"/> (omitted from the token).</summary>
     public MsDeployAuthType AuthType { get; init; } = MsDeployAuthType.Default;
 
-    /// <summary>Extra provider settings beyond the standard fields — appended verbatim to the token (e.g. <c>"includeAcls=false"</c>).</summary>
+    /// <summary>Extra provider settings beyond the standard fields — one <c>key=value</c> per entry, appended to the token (e.g. <c>"includeAcls=false"</c>). A value with a space is quoted for you.</summary>
     public IReadOnlyList<string> ExtraSettings { get; init; } = Array.Empty<string>();
 
     // ---- Static factories for the common providers ----
@@ -86,12 +92,15 @@ public sealed record MsDeployProvider
     /// inside an approved context (Tamp.Analyzers TAMP004). Pass <c>null</c> to render without
     /// the <c>password=</c> component (suitable for dry-run / plan emission).
     /// </summary>
-    internal string Render(string? revealedPassword)
+    /// <param name="revealedPassword">The password, or null to leave it out.</param>
+    /// <param name="role">"Source" or "Destination", for error messages.</param>
+    internal string Render(string? revealedPassword, string role = "Provider")
     {
-        var parts = new List<string> { $"{Kind}={Value}" };
-        if (!string.IsNullOrEmpty(ComputerName)) parts.Add($"computerName={ComputerName}");
-        if (!string.IsNullOrEmpty(UserName)) parts.Add($"userName={UserName}");
-        if (!string.IsNullOrEmpty(revealedPassword)) parts.Add($"password={revealedPassword}");
+        var kind = MsDeployCommandLine.Name($"{role} provider kind", Kind);
+        var parts = new List<string> { $"{kind}={MsDeployCommandLine.Value($"{role} {kind}", Value)}" };
+        if (!string.IsNullOrEmpty(ComputerName)) parts.Add($"computerName={MsDeployCommandLine.Value($"{role} computerName", ComputerName)}");
+        if (!string.IsNullOrEmpty(UserName)) parts.Add($"userName={MsDeployCommandLine.Value($"{role} userName", UserName)}");
+        if (!string.IsNullOrEmpty(revealedPassword)) parts.Add($"password={RenderPassword(revealedPassword, role)}");
         if (AuthType != MsDeployAuthType.Default)
             parts.Add($"authType={AuthType switch
             {
@@ -99,8 +108,17 @@ public sealed record MsDeployProvider
                 MsDeployAuthType.Ntlm => "NTLM",
                 _ => throw new InvalidOperationException($"Unhandled AuthType: {AuthType}"),
             }}");
-        foreach (var e in ExtraSettings) parts.Add(e);
+        foreach (var e in ExtraSettings) parts.Add(MsDeployCommandLine.KeyValue($"{role} extra setting", e));
         return string.Join(",", parts);
+    }
+
+    private static string RenderPassword(string password, string role)
+    {
+        // A value with a space is spread over several plan arguments, and redaction looks at one argument at
+        // a time, so it would not recognise the password.
+        if (password.Contains(' '))
+            throw new InvalidOperationException($"{role} password contains a space. It cannot be passed to msdeploy.exe.");
+        return MsDeployCommandLine.Value($"{role} password", password, quoteCommas: true);
     }
 }
 
@@ -128,10 +146,10 @@ public sealed record MsDeploySkipRule
     internal string Render()
     {
         var parts = new List<string>();
-        if (!string.IsNullOrEmpty(ObjectName)) parts.Add($"objectName={ObjectName}");
-        if (!string.IsNullOrEmpty(AbsolutePath)) parts.Add($"absolutePath={AbsolutePath}");
-        if (!string.IsNullOrEmpty(KeyAttribute)) parts.Add($"keyAttribute={KeyAttribute}");
-        if (!string.IsNullOrEmpty(SkipAction)) parts.Add($"skipAction={SkipAction}");
+        if (!string.IsNullOrEmpty(ObjectName)) parts.Add($"objectName={MsDeployCommandLine.Value("Skip rule objectName", ObjectName)}");
+        if (!string.IsNullOrEmpty(AbsolutePath)) parts.Add($"absolutePath={MsDeployCommandLine.Value("Skip rule absolutePath", AbsolutePath)}");
+        if (!string.IsNullOrEmpty(KeyAttribute)) parts.Add($"keyAttribute={MsDeployCommandLine.Value("Skip rule keyAttribute", KeyAttribute)}");
+        if (!string.IsNullOrEmpty(SkipAction)) parts.Add($"skipAction={MsDeployCommandLine.Value("Skip rule skipAction", SkipAction)}");
         if (parts.Count == 0) throw new InvalidOperationException("MsDeploySkipRule must have at least one field set.");
         return string.Join(",", parts);
     }

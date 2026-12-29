@@ -424,9 +424,8 @@ public sealed class MsDeployTests
     // ---- Boundary / fuzz ----
 
     [Theory]
-    [InlineData("artifacts/path with spaces/publish")]
     [InlineData("artifacts/Δ-π/publish")]
-    [InlineData("artifacts/sub'dir/publish")]
+    [InlineData("artifacts/sub-dir_1/publish")]
     public void Provider_Path_Roundtrips_Verbatim(string path)
     {
         var p = MsDeployProvider.ContentPath(path);
